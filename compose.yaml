@@ -1,0 +1,13 @@
+services:
+  web:
+    build:
+      context: ./app
+    ports:
+      - "5001:5000"
+    environment:
+      REDIS_HOST: redis
+    depends_on:
+      - redis
+
+  redis:
+    image: redis:7-alpine
