@@ -31,7 +31,7 @@ The application displays a web page and tracks the number of visits using Redis.
 Clone the repository and enter the project directory:
 
 ```bash
-git clone YOUR_REPOSITORY_URL
+git clone https://github.com/umararshad0/docker-compose-portfolio.git
 cd docker-compose-portfolio
 ```
 
