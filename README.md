@@ -2,19 +2,25 @@
 
 A multi-container Flask application orchestrated with Docker Compose, integrating Redis for shared application state and service-to-service communication through Docker's internal network.
 
+This project demonstrates containerization, multi-service orchestration, Docker networking, application health monitoring, and practical container security hardening.
+
 ## Project Overview
 
 This project implements a multi-service application architecture using Flask, Redis, and Docker Compose.
 
-The Flask application provides a web interface and maintains a shared visit counter using Redis as its data store. Docker Compose manages both services, their lifecycle, network connectivity, and application startup.
+The Flask application provides a web interface and maintains a shared visit counter using Redis as its data store. Docker Compose manages both services, their lifecycle, network connectivity, health monitoring, and application startup.
 
 The application communicates with Redis through the Compose service name rather than a hardcoded container IP address, allowing service discovery through Docker's internal DNS.
+
+The project also includes security controls designed to reduce container privileges, restrict unnecessary filesystem access, and limit network exposure.
 
 ## Problem Statement
 
 Applications that depend on separate data services require reliable service connectivity, consistent runtime configuration, and coordinated startup and shutdown operations.
 
 Managing individual containers manually introduces unnecessary operational overhead and makes service discovery and local environment configuration more difficult to maintain.
+
+Containerized applications also require appropriate security controls to reduce unnecessary privileges, restrict resource access, and improve service reliability.
 
 ## Solution
 
@@ -26,9 +32,13 @@ The implementation provides:
 - **Service orchestration:** Uses Docker Compose to manage application and Redis services through a single configuration.
 - **Internal service discovery:** Connects Flask to Redis using the Compose service name `redis`.
 - **Shared application state:** Stores and increments the website visit counter in Redis.
-- **Network configuration:** Uses Docker Compose's default network for internal service communication.
+- **Network configuration:** Uses Docker Compose's internal network for service-to-service communication.
 - **Port mapping:** Exposes the Flask application through host port `5001`, mapped to container port `5000`.
 - **Operational management:** Supports service startup, shutdown, inspection, logging, and troubleshooting through Docker Compose commands.
+- **Container security:** Runs Flask as a non-root user and restricts container privileges.
+- **Health monitoring:** Implements application and Redis health checks.
+- **Filesystem protection:** Configures a read-only root filesystem for the web container.
+- **Network exposure restriction:** Binds the application to localhost instead of all host interfaces.
 
 ## Architecture
 
@@ -37,7 +47,7 @@ The implementation provides:
 ```mermaid
 flowchart LR
     Browser[Web Browser] -->|localhost:5001| Web[Flask Application]
-    Web -->|Redis service name: redis| Redis[(Redis 7)]
+    Web -->|Redis service name: redis| Redis[(Redis 7 Alpine)]
     Compose[Docker Compose] -. manages .-> Web
     Compose -. manages .-> Redis
 ```
@@ -46,11 +56,12 @@ flowchart LR
 
 | Component | Responsibility |
 |---|---|
-| Flask | Handles HTTP requests and renders the application interface |
+| Flask | Handles HTTP requests and application interface |
 | Redis | Stores the shared website visit counter |
 | Docker | Packages and runs application containers |
 | Docker Compose | Coordinates services, networking, and lifecycle |
 | Docker Internal DNS | Resolves the Redis service name |
+| Health Checks | Monitor application and Redis availability |
 
 ### Network and Port Configuration
 
@@ -60,10 +71,18 @@ flowchart LR
 | Redis service | `redis` |
 | Flask container port | `5000` |
 | Host application port | `5001` |
+| Host binding | `127.0.0.1` |
 | Redis service port | `6379` |
 | Application Redis hostname | `redis` |
+| Redis host port publishing | Not configured |
 
-The Flask application connects to Redis using the hostname `redis` and the Redis service's internal port. The browser accesses Flask through `http://localhost:5001`.
+The Flask application connects to Redis using the hostname `redis` and the Redis service's internal port.
+
+The browser accesses Flask through:
+
+`http://localhost:5001`
+
+Redis is not published directly to the host and is accessed through the internal Docker Compose network.
 
 ## Technology Stack
 
@@ -75,6 +94,7 @@ The Flask application connects to Redis using the hostname `redis` and the Redis
 | Redis Python Client | Application-to-Redis communication |
 | Docker | Containerization |
 | Docker Compose | Multi-container orchestration |
+| Linux Container Security | Privilege and access restrictions |
 
 ## Key Features
 
@@ -87,6 +107,90 @@ The Flask application connects to Redis using the hostname `redis` and the Redis
 - Centralized service logs.
 - Redis connectivity and data verification.
 - Independent service management through Docker Compose.
+- Non-root application container execution.
+- Read-only container root filesystem.
+- Linux capability restrictions.
+- Privilege escalation protection.
+- Application and Redis health checks.
+- Restart policies for improved service reliability.
+- Redis connection timeout configuration.
+- Localhost-only application exposure.
+
+## Docker Security Hardening
+
+### 1. Non-Root Container Execution
+
+The Flask application runs as a dedicated non-root user with UID `10001`.
+
+This reduces the impact of a potential application compromise by limiting privileges inside the container.
+
+The Docker image creates the application user and assigns ownership of the application file.
+
+### 2. Read-Only Root Filesystem
+
+The web container uses a read-only root filesystem.
+
+This helps prevent unauthorized filesystem modifications during runtime.
+
+A temporary filesystem is mounted at `/tmp` for temporary application data.
+
+### 3. Linux Capability Restrictions
+
+The web container drops all Linux capabilities:
+
+```yaml
+cap_drop:
+  - ALL
+```
+
+This minimizes unnecessary privileges available to the application.
+
+### 4. Privilege Escalation Protection
+
+The container uses:
+
+```yaml
+security_opt:
+  - no-new-privileges:true
+```
+
+This prevents processes inside the container from gaining additional privileges through privilege escalation mechanisms.
+
+### 5. Network Exposure Restriction
+
+The Flask application is exposed through:
+
+```yaml
+ports:
+  - "127.0.0.1:5001:5000"
+```
+
+This restricts host-side access to localhost rather than exposing the application directly on all network interfaces.
+
+Redis is not published on a host port and remains accessible through the internal Docker Compose network.
+
+### 6. Health Monitoring
+
+The project includes health checks for both Flask and Redis.
+
+The Flask health endpoint:
+
+`/health`
+
+checks Redis connectivity and returns a healthy or unhealthy response.
+
+Redis uses its native `redis-cli ping` command for health monitoring.
+
+The web service is configured to wait for Redis to become healthy before starting.
+
+### 7. Reliability Improvements
+
+- Container restart policies are configured.
+- Flask waits for Redis health before starting.
+- Redis connection timeouts are configured.
+- Application-level Redis error handling is implemented.
+- The application returns HTTP 503 when Redis remains unavailable.
+- Docker Compose health checks monitor service availability.
 
 ## Implementation Methodology
 
@@ -112,7 +216,9 @@ Compose manages:
 - Container creation.
 - Application port mapping.
 - Internal networking.
+- Health checks.
 - Service startup and shutdown.
+- Container restart policies.
 
 ### 4. Shared State Management
 
@@ -122,7 +228,18 @@ Each application visit increments the counter stored under the Redis key `visits
 
 This allows the application to maintain shared counter state outside the Flask container's local process memory.
 
-### 5. Operational Validation
+### 5. Container Security Configuration
+
+Applied container security hardening through:
+
+- Dedicated non-root application user.
+- Read-only root filesystem.
+- Dropped Linux capabilities.
+- No-new-privileges configuration.
+- Localhost-only port binding.
+- Internal Redis networking.
+
+### 6. Operational Validation
 
 Verified the deployment through:
 
@@ -130,7 +247,10 @@ Verified the deployment through:
 - Application access through the mapped host port.
 - Redis connectivity testing.
 - Redis counter inspection.
+- Application health endpoint testing.
 - Container logs and service status.
+- Non-root user verification.
+- Docker container security configuration inspection.
 
 ## Screenshots and Implementation Evidence
 
@@ -153,25 +273,27 @@ The following screenshots demonstrate the running application, Docker Compose se
 ```text
 docker-compose-portfolio/
 │
-├── app.py
-├── Dockerfile
-├── docker-compose.yml
-├── requirements.txt
-├── README.md
+├── app/
+│   ├── app.py
+│   ├── Dockerfile
+│   └── requirements.txt
 │
-└── docs/
-    └── screenshots/
-        ├── docker-compose-app.png
-        ├── docker-compose-services.png
-        └── redis-counter.png
+├── docs/
+│   └── screenshots/
+│       ├── docker-compose-app.png
+│       ├── docker-compose-services.png
+│       └── redis-counter.png
+│
+├── compose.yaml
+├── README.md
+└── .gitignore
 ```
-
-*The structure above reflects the expected project layout. Adjust filenames if the actual repository uses different names.*
 
 ## Requirements
 
 - Docker Desktop
 - Docker Compose
+- Git
 
 ## Deployment and Execution
 
@@ -245,46 +367,109 @@ Inspect the application visit counter:
 docker compose exec redis redis-cli GET visits
 ```
 
-### 7. Stop Services
+### 7. Test Application Health
+
+```bash
+curl http://localhost:5001/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "healthy"
+}
+```
+
+### 8. Verify Non-Root Execution
+
+```bash
+docker compose exec web id
+```
+
+Expected output should show UID `10001` and the application user.
+
+### 9. Verify Container Security Controls
+
+```bash
+docker inspect "$(docker compose ps -q web)" \
+  --format 'ReadonlyRootfs={{.HostConfig.ReadonlyRootfs}} CapDrop={{.HostConfig.CapDrop}} SecurityOpt={{.HostConfig.SecurityOpt}}'
+```
+
+Expected security settings:
+
+- `ReadonlyRootfs=true`
+- `CapDrop=[ALL]`
+- `no-new-privileges:true`
+
+### 10. Stop Services
 
 ```bash
 docker compose stop
 ```
 
-### 8. Restart Services
+### 11. Restart Services
 
 ```bash
 docker compose start
 ```
 
-### 9. Remove Containers and Network
+### 12. Remove Containers and Network
 
 ```bash
 docker compose down
 ```
+
+## Validation Results
+
+The security-hardened deployment was tested successfully.
+
+| Validation | Result |
+|---|---|
+| Docker Compose configuration | Validated |
+| Docker image build | Successful |
+| Flask application response | Successful |
+| Redis health check | Healthy |
+| Flask health endpoint | Healthy |
+| Non-root container execution | Verified |
+| Read-only root filesystem | Enabled |
+| Linux capabilities | Dropped |
+| No-new-privileges | Enabled |
+| Redis host port exposure | Not configured |
+| Application host binding | Localhost only |
+| Docker Compose service health | Healthy |
 
 ## Operational Considerations and Limitations
 
 - **Redis persistence:** Persistent storage is not currently configured. Redis data may be lost when the Redis container is removed or recreated.
 - **Application server:** The Flask development server is intended for local execution and is not configured as a production-grade WSGI deployment.
 - **Automated testing:** An automated test suite is not currently included.
-- **External access:** The application is exposed through the configured local host port; public cloud deployment is not part of this implementation.
+- **External access:** The application is exposed through the configured localhost port. Public cloud deployment is not part of this implementation.
+- **Redis authentication:** Redis authentication and TLS are not currently configured. The service is restricted to the internal Compose network.
+- **Image pinning:** Container images use version tags rather than immutable image digests.
 
 ## Potential Engineering Enhancements
 
 - Configure Redis persistent storage using Docker volumes.
 - Introduce a production WSGI server such as Gunicorn.
-- Add application and service health checks.
-- Implement automated application and integration tests.
-- Add environment-based configuration and secret management.
+- Add automated application and integration tests.
+- Add container vulnerability scanning.
+- Pin container images to immutable digests.
+- Implement environment-based configuration and secret management.
 - Introduce CI validation through GitHub Actions.
 - Add structured logging and application monitoring.
+- Configure CPU and memory resource limits.
+- Introduce Redis authentication and TLS where appropriate.
 
 ## Project Outcome
 
 The implementation demonstrates a coordinated multi-container application architecture in which Docker Compose manages the Flask application and Redis service.
 
 It establishes service-to-service communication through Docker's internal DNS, maintains shared application state using Redis, and provides centralized operational controls for managing and validating the application environment.
+
+The security hardening improvements demonstrate practical knowledge of container privilege restriction, filesystem protection, network exposure management, health monitoring, and deployment reliability.
+
+This project serves as a portfolio demonstration of DevOps, containerization, cloud infrastructure, and Docker security engineering skills.
 
 ## Author
 
