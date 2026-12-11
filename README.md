@@ -280,6 +280,19 @@ docker compose down
 - Introduce CI validation through GitHub Actions.
 - Add structured logging and application monitoring.
 
+## Health Check Configuration Update
+
+The Flask health check in `compose.yaml` has been consolidated into a compact list-form command.
+
+Existing health check settings are preserved:
+- Interval: 30 seconds
+- Timeout: 5 seconds
+- Retries: 3
+
+Validation:
+- Docker Compose configuration syntax checked.
+- Flask `/health` endpoint verified using curl.
+
 ## Project Outcome
 
 The implementation demonstrates a coordinated multi-container application architecture in which Docker Compose manages the Flask application and Redis service.
