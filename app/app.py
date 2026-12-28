@@ -14,6 +14,13 @@ redis_client = redis.Redis(
     socket_timeout=2,
 )
 
+@app.after_request
+def security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
 @app.route("/health")
 def health():
     try:

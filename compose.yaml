@@ -11,6 +11,8 @@ services:
         condition: service_healthy
     restart: unless-stopped
     read_only: true
+    pids_limit: 100
+    mem_limit: 256m
     tmpfs:
       - /tmp
     cap_drop:
@@ -25,6 +27,12 @@ services:
 
   redis:
     image: redis:7-alpine
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    user: redis
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]

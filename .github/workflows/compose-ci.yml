@@ -1,0 +1,21 @@
+name: Compose CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build --wait
+      - run: curl --fail http://127.0.0.1:5001/health
+      - run: curl --fail http://127.0.0.1:5001/
+      - if: failure()
+        run: docker compose logs
