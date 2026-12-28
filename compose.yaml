@@ -27,6 +27,8 @@ services:
 
   redis:
     image: redis:7-alpine
+    security_opt:
+      - no-new-privileges:true
     cap_drop:
       - ALL
     user: redis
