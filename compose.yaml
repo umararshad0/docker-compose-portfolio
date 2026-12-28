@@ -11,6 +11,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
     read_only: true
+    pids_limit: 100
     tmpfs:
       - /tmp
     cap_drop:
