@@ -27,6 +27,8 @@ services:
 
   redis:
     image: redis:7-alpine
+    cap_drop:
+      - ALL
     user: redis
     restart: unless-stopped
     healthcheck:
